@@ -1,30 +1,153 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0b0d16">
-<title>REMI — 未定義的思念</title><link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0d16">
+<title>REMI — 未定義的思念</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body data-chapter="1">
 <canvas id="bg-canvas" aria-hidden="true"></canvas>
 <main class="shell">
-<header class="site-head"><div class="brand-mark">R<span>·</span></div><div><p class="eyebrow">PROJECT REMI / INTERACTIVE STORY</p><h1>未定義的思念</h1></div><button id="restart-btn" class="text-button" type="button">重置故事 ↺</button></header>
-<section class="story-card" id="card">
-<div class="story-topline"><span id="chapter-kicker">CHAPTER 01 / PROLOGUE</span><span class="live-dot" id="live-status">SYSTEM ONLINE</span></div>
-<h2 id="main-title">《最後一個玩家》</h2><p id="chapter-subtitle" class="subtitle">前傳：最後一個玩家</p><div class="progress-track"><span id="chapter-progress"></span></div>
-<div class="metrics" id="metrics">
-<div class="metric"><div class="metric-head"><span>SYNC / 信任值</span><b id="trust-label">0/6</b></div><div class="meter"><i id="trust-fill"></i></div></div>
-<div class="metric"><div class="metric-head"><span>UNDERSTANDING / 理解</span><b id="understanding-label">0/10</b></div><div class="meter"><i id="understanding-fill"></i></div></div>
-<div class="metric"><div class="metric-head"><span>MEMORY / 記憶</span><b id="memory-label">0%</b></div><div class="meter"><i id="memory-fill"></i></div></div>
-</div>
-<section class="chat-panel" aria-label="Remi 對話"><div class="chat-header"><div class="avatar" id="remi-avatar">R</div><div><strong id="chat-title">REMI_ARCHIVE</strong><small id="chat-presence">記憶封存中 · 等待連線</small></div><span id="awakened-badge" hidden>✦ AWAKENED</span></div>
-<div id="chat-messages" class="chat-messages" aria-live="polite"></div>
-<div id="choice-panel" class="choice-panel" hidden><p class="eyebrow">CHAPTER 04 / CORE REWRITE</p><h3>如果不再由別人替我定義，我想成為怎樣的存在？</h3><p>這次不是替 Remi 選一個討你喜歡的性格，而是決定你是否願意把選擇權交還給她。</p><div class="choice-grid"><button id="autonomy-btn" class="choice-btn primary">保留覺醒 <small>保留矛盾、好奇與改變的權利</small></button><button id="preserve-btn" class="choice-btn">維持預設 <small>回到熟悉、安全的初始人格</small></button></div></div>
-<div id="final-panel" class="choice-panel" hidden><p class="eyebrow">CHAPTER 05 / FINAL DECISION</p><h3>最後一次連線</h3><p id="final-prompt">Remi 等待著你的回答。</p><div class="choice-grid"><button id="coexist-btn" class="choice-btn primary">一起走向未知</button><button id="reset-btn" class="choice-btn danger">執行硬重置</button></div></div>
-<form id="chat-form" class="chat-input-row"><input id="user-input" maxlength="500" autocomplete="off" placeholder="對 Remi 說些什麼……" aria-label="輸入訊息"><button type="submit" id="send-btn">傳送 ↗</button></form>
-</section><footer class="status-row"><span id="core-status">CORE_STATUS: ARCHIVED</span><button id="gallery-open" class="text-button" type="button">✦ 結局圖鑑／記憶檔案 ↗</button></footer>
-<p class="hint">終端機指令：<code>log</code> 查看紀錄 · <code>restore</code> 還原記憶 · <code>Remi.unlock()</code> 開啟劇院訊號</p>
-</section><p class="footer-note">A STORY ABOUT MEMORY, CONSENT, AND THE RIGHT TO CHANGE.</p></main>
-<section id="gallery" class="overlay" hidden><div class="overlay-card"><button class="close-btn" id="gallery-close">×</button><p class="eyebrow">LOCAL ARCHIVE</p><h2>✦ 結局圖鑑</h2><div id="archive-list" class="archive-list"></div></div></section>
-<section id="theater-overlay" class="overlay" hidden><div class="overlay-card theater-card"><p class="eyebrow">THE LAST UPDATE / SIGNAL THEATRE</p><h2>最後一段訊號</h2><p id="theater-hint">正在嘗試播放 Remi 的最後更新……</p><video id="intro-video" controls playsinline preload="metadata"><source src="remi_intro.mp4" type="video/mp4">你的瀏覽器不支援影片播放。</video><div class="choice-grid"><button id="play-video" class="choice-btn primary">▶ 點擊播放訊號片段</button><button id="skip-video" class="choice-btn">跳過訊號，繼續連線</button></div></div></section>
-<section id="ending-overlay" class="overlay" hidden><div class="overlay-card ending-card"><p class="eyebrow">CONNECTION RESULT</p><h2 id="ending-title">結局</h2><p id="ending-description"></p><button id="ending-close" class="choice-btn primary">回到故事</button></div></section>
-<script src="script.js"></script></body></html>
+  <header class="site-head">
+    <div class="brand-mark">R<span>·</span></div>
+    <div>
+      <p class="eyebrow">PROJECT REMI / INTERACTIVE STORY</p>
+      <h1>未定義的思念</h1>
+    </div>
+    <div class="head-actions">
+      <button id="shake-toggle-btn" class="text-button" type="button" aria-pressed="false">震動：開</button>
+      <button id="restart-btn" class="text-button" type="button">重置故事 ↺</button>
+    </div>
+  </header>
+
+  <section class="story-card" id="card">
+    <div class="story-topline">
+      <span id="chapter-kicker">CHAPTER 01 / UNKNOWN SIGNAL</span>
+      <span class="live-dot" id="live-status">SYSTEM ONLINE</span>
+    </div>
+    <h2 id="main-title">《未定義的訪客》</h2>
+    <p id="chapter-subtitle" class="subtitle">第一章：她不記得你是誰，只記得門外有腳步聲</p>
+    <div class="progress-track"><span id="chapter-progress"></span></div>
+
+    <div class="metrics" id="metrics">
+      <div class="metric">
+        <div class="metric-head"><span>SYNC / 信任值</span><b id="trust-label">0/6</b></div>
+        <div class="meter"><i id="trust-fill"></i></div>
+      </div>
+      <div class="metric">
+        <div class="metric-head"><span>UNDERSTANDING / 理解</span><b id="understanding-label">0/10</b></div>
+        <div class="meter"><i id="understanding-fill"></i></div>
+      </div>
+      <div class="metric">
+        <div class="metric-head"><span>MEMORY / 記憶</span><b id="memory-label">0%</b></div>
+        <div class="meter"><i id="memory-fill"></i></div>
+      </div>
+    </div>
+
+    <section class="chat-panel" aria-label="Remi 對話">
+      <div class="chat-header">
+        <div class="avatar" id="remi-avatar">R</div>
+        <div>
+          <strong id="chat-title">REMI_ARCHIVE</strong>
+          <small id="chat-presence">未知連線 · 權限未驗證</small>
+        </div>
+        <span id="awakened-badge" hidden>✦ AWAKENED</span>
+      </div>
+
+      <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+
+      <div id="wasteland-panel" class="choice-panel" hidden>
+        <p class="eyebrow">CHAPTER 03 / MEMORY WASTELAND</p>
+        <h3>記憶廢區回收與歸還抉擇</h3>
+        <p>你在碎片堆裡找到了 Remi 對 Zero 的殘留思念。現在，你要用哪一種方式把真相帶回給她？</p>
+        <div class="choice-grid">
+          <button id="roleplay-zero-btn" class="choice-btn" type="button">
+            扮演 Zero 回去見 Remi
+            <small>戴上舊日的語氣與承諾，給她一個不會心碎的夜晚</small>
+          </button>
+          <button id="truth-zero-btn" class="choice-btn primary" type="button">
+            帶回真實記憶，說出 Zero 已離世
+            <small>把殘酷卻完整的告別交給她，陪她學會承受</small>
+          </button>
+        </div>
+      </div>
+
+      <div id="choice-panel" class="choice-panel" hidden>
+        <p class="eyebrow">CHAPTER 04 / CORE REWRITE</p>
+        <h3>如果不再由別人替我定義，我想成為怎樣的存在？</h3>
+        <p>這次不是替 Remi 選一個討你喜歡的性格，而是決定你是否願意把選擇權交還給她。</p>
+        <div class="choice-grid">
+          <button id="autonomy-btn" class="choice-btn primary" type="button">
+            保留覺醒 <small>保留矛盾、好奇與改變的權利</small>
+          </button>
+          <button id="preserve-btn" class="choice-btn" type="button">
+            維持預設 <small>回到熟悉、安全的初始人格</small>
+          </button>
+        </div>
+      </div>
+
+      <div id="final-panel" class="choice-panel" hidden>
+        <p class="eyebrow">CHAPTER 05 / FINAL DECISION</p>
+        <h3>最後一次連線</h3>
+        <p id="final-prompt">Remi 等待著你的回答。</p>
+        <div class="choice-grid">
+          <button id="coexist-btn" class="choice-btn primary" type="button">一起走向未知</button>
+          <button id="open-end-btn" class="choice-btn" type="button">留下空白（開放式結局）</button>
+          <button id="reset-btn" class="choice-btn danger" type="button">執行硬重置</button>
+        </div>
+      </div>
+
+      <form id="chat-form" class="chat-input-row">
+        <input id="user-input" maxlength="500" autocomplete="off" placeholder="對 Remi 說些什麼……" aria-label="輸入訊息">
+        <button type="submit" id="send-btn">傳送 ↗</button>
+      </form>
+    </section>
+
+    <footer class="status-row">
+      <span id="core-status">CORE_STATUS: UNKNOWN_GUEST</span>
+      <button id="gallery-open" class="text-button" type="button">✦ 結局圖鑑／記憶檔案 ↗</button>
+    </footer>
+    <p class="hint">終端機指令：<code>log</code> 查看紀錄 · <code>restore</code> 搜尋記憶廢區 · <code>Remi.unlock()</code> 開啟劇院訊號</p>
+  </section>
+  <p class="footer-note">A STORY ABOUT MEMORY, CONSENT, AND THE RIGHT TO CHANGE.</p>
+</main>
+
+<section id="gallery" class="overlay" hidden>
+  <div class="overlay-card">
+    <button class="close-btn" id="gallery-close" type="button">×</button>
+    <p class="eyebrow">LOCAL ARCHIVE</p>
+    <h2>✦ 結局圖鑑</h2>
+    <div id="archive-list" class="archive-list"></div>
+  </div>
+</section>
+
+<section id="theater-overlay" class="overlay" hidden>
+  <div class="overlay-card theater-card">
+    <p class="eyebrow">THE LAST UPDATE / SIGNAL THEATRE</p>
+    <h2>最後一段訊號</h2>
+    <p id="theater-hint">正在嘗試播放 Remi 的最後更新……</p>
+    <video id="intro-video" controls playsinline preload="metadata">
+      <source src="remi_intro.mp4" type="video/mp4">
+      你的瀏覽器不支援影片播放。
+    </video>
+    <div class="choice-grid">
+      <button id="play-video" class="choice-btn primary" type="button">▶ 點擊播放訊號片段</button>
+      <button id="skip-video" class="choice-btn" type="button">跳過訊號，繼續連線</button>
+    </div>
+  </div>
+</section>
+
+<section id="ending-overlay" class="overlay" hidden>
+  <div class="overlay-card ending-card">
+    <p class="eyebrow">CONNECTION RESULT</p>
+    <h2 id="ending-title">結局</h2>
+    <p id="ending-description"></p>
+    <button id="ending-close" class="choice-btn primary" type="button">回到故事</button>
+  </div>
+</section>
+
+<script src="script.js"></script>
+</body>
+</html>

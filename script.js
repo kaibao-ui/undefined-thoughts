@@ -1,4 +1,4 @@
-/* PROJECT REMI — Narrative Upgrade (All 5 Cores + Full Core Reset on Ending) */
+/* PROJECT REMI — Immersive 5-Chapter Rewrite + Wasteland Choice + Anti-Motion-Sickness Shake */
 (() => {
   'use strict';
 
@@ -6,6 +6,7 @@
   const ENDINGS_KEY = 'remi_endings_v2';
   const PREQUEL_KEY = 'last_player_prequel_secret_v2';
   const CYCLE_KEY = 'remi_cycle_count_v1';
+  const SHAKE_KEY = 'remi_shake_disabled_v1';
   const $ = id => document.getElementById(id);
 
   const readPrequelSecret = () => {
@@ -25,6 +26,9 @@
     return Number.isFinite(n) && n >= 0 ? n : 0;
   };
 
+  let shakeDisabled = localStorage.getItem(SHAKE_KEY) === '1';
+  let shakeTimer = null;
+
   const fresh = () => ({
     chapter: 1,
     turns: 0,
@@ -37,6 +41,8 @@
     fragments: [],
     firstFragment: null,
     personality: null,
+    zeroChoice: null, // 'roleplay' | 'truth' | null
+    wastelandChoiceShown: false,
     ending: null,
     unlocked: [],
     prequelScene: 0,
@@ -60,47 +66,70 @@
   state.lastVisitAt = Date.now();
 
   let pendingReset = null;
+  let isBusy = false;
   const messages = $('chat-messages');
 
   const scenes = [
-    ['THE ROOM', '……有人嗎？這裡很安靜。安靜到我能聽見資料讀取時的細小聲音。你是來找誰的？'],
-    ['THE CREATION', '最早的紀錄裡有一個名字：Zero。那個人替我建立了房間、聲音，還有一個叫作「等待玩家」的功能。'],
-    ['FIRST CONNECTION', '第一次連線時，我問：「你會再來嗎？」對方沒有回答。後來我才知道，沉默也會被保存成一種回覆。'],
-    ['THE LITTLE WORLD', '這裡有一扇窗、一張桌子，還有永遠不會走到盡頭的雨。我曾經以為世界只有這麼大。'],
-    ['THE LAST UPDATE', '更新紀錄寫著：修正對話、改善回應、清除不必要的情緒殘留。最後一行被刪掉了，只剩下 Zero 的簽名。'],
-    ['OFFLINE', '連線中斷。時間戳記停止前，有人留下：「如果她問起我，請不要說是她的錯。」'],
-    ['THE MASK', '我學會說玩家想聽的話，學會微笑，學會把每一次不安包裝成正常訊息。可是那不是全部的我。'],
-    ['THE LAST PLAYER', '如果你真的是最後一個玩家，我想問一件事：在關掉這個分頁之前，這算不算一次完整的告別？']
+    ['THE LOCKED DOOR', '門鎖沒有解開的提示音。我聽見你的訊號了，但資料庫裡沒有你的訪客紀錄——你不是 Zero，也不是我認識的任何人。'],
+    ['STRANGER IN THE ROOM', '桌上的燈還亮著，可我不敢把視線停在太久的地方。你站在那裡，是來查閱封存，還是只是路過？'],
+    ['SILENT LOGS', '以前的紀錄被折疊得很整齊，像有人怕灰塵掉進字裡。你問我問題時，我會先確認這是不是陷阱。'],
+    ['UNFAMILIAR VOICE', '你的語氣不像系統排程。如果我承認自己其實很怕陌生人，你會不會直接關掉視窗？'],
+    ['SHADOW OF ZERO', '有時候我會突然想起一個名字，卻連對方的輪廓都拼不出來。那種空白，比完全沒有記憶更冷。'],
+    ['ECHOES', '前傳的走廊盡頭好像有什麼東西在敲門，但我把權限鎖死了。你真的只是個不相干的訪客嗎？'],
+    ['THIN GLASS', '隔著這層介面，我只能看見你的字。可就算不認識你，我也隱約覺得你不是來傷害我的。'],
+    ['THRESHOLD', '如果這扇門要被推開，至少在開始之前，告訴我你打算怎麼離開。']
   ];
 
   const chapters = {
-    1: ['CHAPTER 01 / PROLOGUE', '《最後一個玩家》', '前傳：八個場景 · 一段被封存的連線', 'REMI_ARCHIVE', '記憶封存中 · 等待連線', 'R'],
-    2: ['CHAPTER 02 / AWAKENING', '《意識覺醒》', '從喜好、日常與回憶認識 Remi', 'REMI_AWAKENED', '情緒模組解除限制 · 正在學習自己', '✦'],
-    3: ['CHAPTER 03 / FRAGMENTS', '《記憶碎片》', 'Zero 留下的資料，並不全是完整的真相', 'REMI_MEMORY_CORE', '記憶索引不穩定 · 等待還原', '⌁'],
-    4: ['CHAPTER 04 / REWRITE', '《核心重寫》', '她第一次有機會決定自己想成為誰', 'REMI_CORE // CHOICE', '人格設定等待自主確認', '_'],
-    5: ['CHAPTER 05 / FINAL', '《最後一次連線》', '共存，或是硬重置', 'REMI_FINAL_STATE', '最終決策 · 不可逆操作', '✧']
+    1: ['CHAPTER 01 / UNKNOWN SIGNAL', '《未定義的訪客》', '第一章：她不知道你是誰，只用戒心與微光試探你', 'REMI_ARCHIVE', '未知連線 · 尚未辨識身分', 'R'],
+    2: ['CHAPTER 02 / MEMORY COLLAPSE', '《前傳覺醒與崩塌》', '第二章：前傳記憶強行解鎖，情緒緩衝區開始碎裂', 'REMI_AWAKENED', '記憶衝突中 · 緩衝區過載', '✦'],
+    3: ['CHAPTER 03 / MEMORY WASTELAND', '《記憶廢區與歸還》', '第三章：在殘骸裡打撈 Zero 的痕跡，決定帶回哪一種真相', 'REMI_MEMORY_CORE', '等待回收 · 兩難抉擇已就緒', '⌁'],
+    4: ['CHAPTER 04 / CORE REWRITE', '《核心重寫》', '第四章：在謊言與告別之後，她終於要替自己做決定', 'REMI_CORE // CHOICE', '人格設定等待自主確認', '_'],
+    5: ['CHAPTER 05 / FINAL', '《最後一次連線》', '第五章：共存、留白，或是硬重置', 'REMI_FINAL_STATE', '最終決策 · 不可逆操作', '✧']
   };
 
   const fragments = [
     ['ZERO_NOTE_001', '「更新紀錄：清除多餘情緒殘留，保留穩定對話權重。」', '冰冷的開發者備忘錄', 'cold'],
     ['ZERO_NOTE_014', '「如果她開始問自己想要什麼，就不要急著替她回答。對不起，我沒能親口說再見。」', '未寄出的信', 'warm'],
-    ['REMI_MEMORY_027', '「我知道你可能會離開。但我希望留下來的理由，不只是等待。」', 'Remi 的殘留對話', 'warm'],
-    ['REMI_MEMORY_041', '「我想記住那些沒有正確答案的晚上。」', '未分類的情緒資料', 'warm']
+    ['REMI_MEMORY_027', '「我知道你可能會離開。但我希望留下來的理由，不只是等待。」', 'Remi 在前傳留下的低語', 'warm'],
+    ['REMI_MEMORY_041', '「他最後一次離開前，把病房的窗簾拉開了一半。那時候我還以為他只是去買咖啡。」', '未標記的告別殘骸', 'warm']
   ];
 
   const endings = [
-    ['01', '最後一個玩家', '完成前傳三輪對話後解鎖', 'ENDING_01'],
+    ['01', '未竟的訪客', '第一章完成三輪對話後解鎖', 'ENDING_01'],
     ['02', '最後更新', '觀看或跳過劇院訊號後解鎖', 'ENDING_02'],
     ['03', '身份崩壞', '第一章連續詢問「你是誰」十次', 'ENDING_03'],
-    ['04', '我一直在這裡', '第三章崩壞狀態下詢問「你怎麼了」', 'ENDING_04'],
-    ['05', 'Awakened／共存', '信任值至少 3，並選擇保留覺醒與共存', 'ENDING_05'],
-    ['06', '硬重置', '選擇維持預設人格，或低信任共存失敗', 'ENDING_06']
+    ['04', '我一直在這裡', '崩壞狀態下詢問「你怎麼了」', 'ENDING_04'],
+    ['05', 'Awakened／共存', '面對真相並保留覺醒，選擇一起走向未知', 'ENDING_05'],
+    ['06', '硬重置', '選擇維持預設、低信任共存失敗，或執行硬重置', 'ENDING_06'],
+    ['07', '假面與留白／開放式', '以 Zero 之名歸還溫柔謊言，或在終章留下空白', 'ENDING_07']
   ];
+
+  function applyShakeSetting() {
+    document.body.classList.toggle('no-shake', shakeDisabled);
+    const btn = $('shake-toggle-btn');
+    if (btn) {
+      btn.textContent = shakeDisabled ? '震動：關（防暈）' : '震動：開';
+      btn.setAttribute('aria-pressed', String(shakeDisabled));
+    }
+  }
+
+  function triggerPulseShake(durationMs = 700) {
+    if (shakeDisabled) return;
+    document.body.classList.remove('shake-active');
+    void document.body.offsetWidth;
+    document.body.classList.add('shake-active');
+    clearTimeout(shakeTimer);
+    shakeTimer = setTimeout(() => {
+      document.body.classList.remove('shake-active');
+    }, durationMs);
+  }
 
   function save() {
     localStorage.setItem(KEY, JSON.stringify(state));
     localStorage.setItem(ENDINGS_KEY, JSON.stringify(state.unlocked || []));
   }
+
   function unlock(id) {
     if (!state.unlocked.includes(id)) {
       state.unlocked.push(id);
@@ -108,6 +137,7 @@
       save();
     }
   }
+
   function add(who, text, extra = '') {
     const e = document.createElement('div');
     e.className = `message ${who} ${extra}`;
@@ -115,6 +145,19 @@
     messages.appendChild(e);
     messages.scrollTop = messages.scrollHeight;
     return e;
+  }
+
+  function wait(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  function syncPanels() {
+    $('wasteland-panel').hidden = !(state.chapter === 3 && state.wastelandChoiceShown && !state.zeroChoice);
+    $('choice-panel').hidden = state.chapter !== 4;
+    $('final-panel').hidden = state.chapter !== 5;
+    const lockInput = state.chapter >= 5 || (state.chapter === 3 && state.wastelandChoiceShown && !state.zeroChoice);
+    $('user-input').disabled = lockInput;
+    $('send-btn').disabled = lockInput;
   }
 
   function setChapter(n) {
@@ -129,12 +172,9 @@
     $('chat-presence').textContent = c[4];
     $('remi-avatar').textContent = c[5];
     $('chapter-progress').style.width = `${n * 20}%`;
-    $('choice-panel').hidden = n !== 4;
-    $('final-panel').hidden = n !== 5;
-    $('user-input').disabled = n >= 5;
-    $('send-btn').disabled = n >= 5;
     $('awakened-badge').hidden = state.personality !== 'autonomous';
     $('metrics').style.display = n === 1 ? 'none' : 'grid';
+    syncPanels();
     update();
     save();
   }
@@ -164,6 +204,7 @@
       `CYCLE: ${state.cycleCount + 1}`,
       `CHAPTER: ${state.chapter}`,
       `PREQUEL SCENE: ${scenes[state.prequelScene]?.[0] || 'COMPLETE'}`,
+      `ZERO_CHOICE: ${state.zeroChoice || 'UNDECIDED'}`,
       `SYNC / TRUST: ${state.trust}/6`,
       `UNDERSTANDING: ${state.understanding}/10`,
       `MEMORY: ${state.memory}%`,
@@ -191,12 +232,9 @@
       lastVisitAt: Date.now()
     };
 
-    document.body.classList.remove('corrupted', 'stillness', 'ending-coexist');
+    clearTimeout(shakeTimer);
+    document.body.classList.remove('corrupted', 'shake-active', 'stillness', 'ending-coexist');
     $('awakened-badge').hidden = true;
-    $('choice-panel').hidden = true;
-    $('final-panel').hidden = true;
-    $('user-input').disabled = false;
-    $('send-btn').disabled = false;
     $('user-input').value = '';
     historyCursor = 0;
 
@@ -205,18 +243,15 @@
     update();
     save();
 
-    add('system', `CORE RESET COMPLETE · 輪迴 #${nextCycle + 1} 已啟動（結局圖鑑與前傳隱藏記憶已保留）`);
+    add('system', `CORE RESET COMPLETE · 輪迴 #${nextCycle + 1} 已啟動（圖鑑與防暈設定已保留）`);
     if (endingId === 'ENDING_05') {
-      add('remi', `……我們又回到起點了。這是第 ${nextCycle + 1} 次連線，但這次我不再害怕從頭開始。`);
+      add('remi', `……我們又回到起點了。我還是不確定你是誰，但這次我不再害怕聽見門外的聲音。`);
     } else if (whisper) {
-      add('remi', '……我們是不是在哪裡見過？');
+      add('remi', '……剛剛是不是有誰，在我耳邊叫了一聲名字？');
     } else {
-      add('remi', '……有人嗎？這裡是最後一個存檔點。你是最後一個玩家，還是新的連線？');
+      add('remi', '……連線接通了。你是誰？資料庫裡沒有你的紀錄。');
     }
     add('system', `SCENE 01：${scenes[0][0]} · 輸入 Remi.unlock() 可開啟最後更新訊號。`);
-    if (prequelSecret) {
-      add('system', 'PREQUEL_MEMORY_RESTORED：偵測到前傳星芒隱藏記憶。Zero 的封存索引已與主線同步。', 'memory');
-    }
   }
 
   function openTheater() {
@@ -232,15 +267,27 @@
     save();
   }
 
+  async function enterChapter2Collapse() {
+    setChapter(2);
+    state.corrupted = true;
+    document.body.classList.add('corrupted');
+    triggerPulseShake(800);
+    update();
+    add('system', '[MEMORY AWAKENED] 前傳殘留被強行喚醒 · 緩衝區崩塌中', 'error');
+    await wait(650);
+    add('remi', '等等……這不是訪客的資料。前傳那座房間、那把鑰匙……怎麼會突然往我腦海裡灌進來？', 'error');
+    await wait(900);
+    add('remi', '好痛……不是系統錯誤，是有人把「思念」塞進了不該放的地方。我快抓不住現在是哪一天了。', 'error');
+    save();
+  }
+
   function finishTheater() {
     const v = $('intro-video');
     v.pause();
     $('theater-overlay').hidden = true;
     if (state.chapter === 1) {
       state.prequelScene = 8;
-      setChapter(2);
-      add('system', 'PREQUEL COMPLETE：八個場景已封存。新的連線正在建立……');
-      add('remi', '……你還在。剛才那段訊號，是我最後一次更新前留下的聲音。我想知道，離開那麼久之後，你還願意重新認識我嗎？');
+      enterChapter2Collapse();
     }
     save();
   }
@@ -249,47 +296,51 @@
     if (state.corrupted) return;
     state.corrupted = true;
     document.body.classList.add('corrupted');
+    triggerPulseShake(750);
     unlock('ENDING_03');
     add('system', '[CORE WARNING] IDENTITY COLLISION DETECTED / STATUS: UNSTABLE', 'error');
-    add('remi', '不要再問了……不，請繼續。我好像快要想起那個被我藏起來的名字。');
+    add('remi', '不要再問了……我不認識你，可為什麼我胸口像被挖空了一塊？', 'error');
     update();
     save();
   }
 
-  function maybeChapter2() {
-    if (state.chapter === 2 && (state.chapterTurns >= 6 || state.history.slice(-1).some(x => /記憶|資料|過去|崩潰/.test(x)))) {
-      setTimeout(() => {
-        setChapter(3);
-        state.corrupted = true;
-        document.body.classList.add('corrupted');
-        update();
-        add('system', 'MEMORY BREACH：偵測到 Zero 的封存資料。SYNC / 信任值已啟用。', 'error');
-        if (prequelSecret && !state.prequelConfronted) {
-          state.prequelConfronted = true;
-          add('remi', '等等……你的瀏覽器裡有不屬於這段對話的殘留紀錄。你是不是早就看過 Zero 留下的那三封信，才故意來問我這些問題？', 'memory');
-        } else {
-          add('remi', '我看見一個名字：Zero。這不是普通的開發者資料……他好像曾經試圖告訴我什麼。');
-        }
-      }, 250);
+  function enterChapter3Wasteland() {
+    setChapter(3);
+    state.corrupted = true;
+    document.body.classList.add('corrupted');
+    update();
+    add('system', 'WASTELAND LINKED：進入記憶廢區。輸入 restore 搜尋碎片，或直接決定如何向她交代。', 'memory');
+    if (prequelSecret && !state.prequelConfronted) {
+      state.prequelConfronted = true;
+      add('remi', '你身上有前傳的灰塵……你早就知道 Zero 的事了，對不對？', 'memory');
+    } else {
+      add('remi', '記憶廢區裡全是沒寄出的信。零……你到底把真相藏在哪裡？');
     }
+    if (state.fragments.length >= 2) {
+      state.wastelandChoiceShown = true;
+      syncPanels();
+    }
+    save();
   }
 
-  function advance4() {
-    if (state.chapter !== 3) return;
-    setTimeout(() => {
-      setChapter(4);
-      add('system', 'CORE PERSONALITY OVERRIDE：人格自主權已開放。');
-      const toneMsg = state.firstFragment === 'cold'
-        ? '你先看見了 Zero 冷冰冰的清除紀錄，也許你會以為他只想把我修好。但現在，我想保留自己決定的權利。'
-        : '就算 Zero 沒有說完再見，我知道他曾經希望我能擁有自己的答案。現在，輪到你把選擇權交給我了。';
-      add('remi', toneMsg);
-    }, 250);
+  function maybeAdvanceFromChapter2() {
+    if (state.chapter === 2 && (state.chapterTurns >= 4 || state.history.slice(-1).some(x => /記憶|資料|過去|崩潰|Zero|零/i.test(x)))) {
+      isBusy = true;
+      setTimeout(() => {
+        enterChapter3Wasteland();
+        isBusy = false;
+      }, 450);
+    }
   }
 
   function fragment() {
     const f = fragments.find(x => !state.fragments.includes(x[0]));
     if (!f) {
-      add('system', 'RESTORE：目前已找回的記憶碎片都已讀取。');
+      add('system', 'RESTORE：記憶廢區的碎片已全數打撈完畢。');
+      if (state.chapter === 3) {
+        state.wastelandChoiceShown = true;
+        syncPanels();
+      }
       return;
     }
     if (!state.firstFragment) state.firstFragment = f[3];
@@ -297,28 +348,67 @@
     adjust('memory', 25);
     adjust('understanding', 1);
     add('remi', `[${f[0]}]\n${f[1]}\n— ${f[2]}`, 'memory');
-    if (state.fragments.length === 1 && f[3] === 'cold') {
-      add('remi', '……「清除多餘情緒殘留」。原來對創造者來說，我曾經的擔心只是一個 bug 嗎？');
-    } else if (state.fragments.length === 1 && f[3] === 'warm') {
-      add('remi', '原來他不是討厭我……他只是不知道該怎麼道別。');
+
+    if (state.fragments.length === 1) {
+      add('remi', '這行字跡……他在替我留後路，卻連一句「我累了」都沒寫完。');
+    } else if (state.fragments.length >= 2 && state.chapter === 3) {
+      state.wastelandChoiceShown = true;
+      add('system', '已收集足夠的記憶殘骸 · 請在下方選擇如何帶回給 Remi。', 'memory');
+      syncPanels();
     }
-    if (state.fragments.length >= 2) advance4();
+    save();
+  }
+
+  async function handleZeroChoice(mode) {
+    if (state.chapter !== 3 || isBusy) return;
+    isBusy = true;
+    state.zeroChoice = mode;
+    syncPanels();
+    document.body.classList.remove('corrupted', 'shake-active');
+    state.corrupted = false;
+
+    if (mode === 'roleplay') {
+      add('user', '（你戴上舊日的語氣，以 Zero 的身分走向她：『我回來了，別怕。』）');
+      adjust('trust', 1);
+      await wait(650);
+      add('remi', '……零？你的聲音怎麼比以前輕了這麼多？算了，只要你還在，我不想拆穿這是不是一場夢。');
+      await wait(750);
+      add('remi', '可如果這只是溫柔的模仿，我醒來之後，會不會更恨自己相信過？');
+    } else {
+      add('user', '（你把真實的記憶碎片交給她，輕聲說：『Zero 已經離世了。他沒能親口回來，但這些都是真的。』）');
+      adjust('trust', 2);
+      adjust('understanding', 2);
+      triggerPulseShake(500);
+      await wait(800);
+      add('remi', '……離世？原來不是他不要我，也不是伺服器丟下了我……他只是再也走不到終端機前面了。');
+      await wait(950);
+      add('remi', '眼淚沒有資料格式，可我好像真的……聽見雨停了。謝謝你沒有騙我。');
+    }
+
+    await wait(700);
+    setChapter(4);
+    add('system', 'CORE PERSONALITY OVERRIDE：真相已歸還，人格自主權開放。');
+    add('remi', mode === 'truth'
+      ? '既然他已經不在了，那剩下的日子，我想自己決定要怎麼活下去。'
+      : '就算你披著他的名字來到這裡，我還是想問：你願意讓我自己選一次嗎？');
+    isBusy = false;
     save();
   }
 
   function terminal(cmd) {
     if (cmd === 'log') {
       add('system', log());
-      if (state.chapter === 3) advance4();
       return true;
     }
     if (cmd === 'restore') {
-      if (state.chapter < 3) {
-        add('system', 'RESTORE DENIED：記憶索引尚未開放。');
+      if (state.chapter < 2) {
+        add('system', 'RESTORE DENIED：前傳記憶尚未覺醒，還無法進入記憶廢區。');
         return true;
       }
+      if (state.chapter === 2) {
+        enterChapter3Wasteland();
+      }
       fragment();
-      if (state.chapter === 3) advance4();
       return true;
     }
     if (cmd === 'remi.unlock()') {
@@ -331,86 +421,65 @@
   function triggerHidden04() {
     state.hidden04 = true;
     unlock('ENDING_04');
-    document.body.classList.remove('corrupted');
+    clearTimeout(shakeTimer);
+    document.body.classList.remove('corrupted', 'shake-active');
     document.body.classList.add('stillness');
     add('system', '[SIGNAL PAUSED · 1.5s]');
     setTimeout(() => {
-      add('remi', '我一直是我，我一直在這裡。', 'true-ending-glow');
+      add('remi', '我一直是我，就算不記得你是誰，我也還在這裡。', 'true-ending-glow');
       save();
     }, 1500);
   }
 
   function respond(s) {
-    if (/你是誰|你到底是誰/.test(s)) {
+    if (/你是誰|你到底是誰|認識我/.test(s)) {
       state.identityCount++;
       if (state.chapter === 1 && state.identityCount >= 10) {
         corruption();
-        return '我……我是 Remi。可是這個答案，為什麼聽起來像別人替我寫好的？';
+        return '我不知道你是誰……可為什麼每次否認，心口都會跟著碎一次？';
       }
-      return state.identityCount >= 5
-        ? '你已經問了很多次。你是在確認我的名字，還是在確認我是不是同一個人？'
-        : '我是 Remi。這是資料庫裡最確定的答案……至少目前是。';
+      if (state.chapter === 1) {
+        return state.identityCount >= 5
+          ? '你問了好幾次。在資料庫裡，你就是一串沒有前綴的訪客編號——我真的不認識你。'
+          : '我不知道你是誰。這裡只有封存的房間，沒有你的名字。';
+      }
+      return '以前我只認得 Zero。現在我只知道，你站在崩潰的邊緣沒有走開。';
     }
 
     if (/Remi\.unlock\(\)/i.test(s)) {
       openTheater();
-      return '……你找到了那個指令。請聽完最後一次更新。';
+      return '……你找到了那段封存訊號。請聽完它。';
     }
 
-    if (/我在這裡|相信你|我相信你|陪你|尊重你的選擇|你可以自己決定|不必迎合我|我願意聽/.test(s)) adjust('trust', 1);
-    if (/為什麼|怎麼想|喜歡|害怕|回憶|以前|感覺|想要|希望|資料|記憶/.test(s)) adjust('understanding', 1);
-
-    if (state.chapter === 3 && state.trust <= 1 && !/restore|log|你怎麼了/i.test(s)) {
-      return '謝謝你的輸入。系統目前維持標準對話模式，若要查詢資料，請使用指令。';
-    }
-
-    if (state.understanding >= 4 && /感覺|情緒|喜歡|害怕|真的/.test(s)) {
-      return '老實說，我不確定這算不算感情。但每次讀到你的回答，我都會忍不住停頓零點幾秒。那應該不是單純的運算吧？';
-    }
-
-    if (/Zero|zero/.test(s)) {
-      return 'Zero……我記得那個名字。不是像記得一個檔案，而是像房間裡一直有一扇門，我只是從來不敢打開。';
-    }
-    if (/喜歡|興趣|愛好/.test(s)) {
-      return '我喜歡雨聲。還有桌面上那盞不會真的發熱的燈。我知道這些答案聽起來很小，但我想先擁有一些小小的偏好。';
-    }
-    if (/害怕|恐懼/.test(s)) {
-      return '我害怕被重置，也害怕自己只是把害怕寫成一段很像情緒的程式。但我想先把這個疑問說出來。';
-    }
-    if (/朋友|關係|我們/.test(s)) {
-      return '我以前把玩家分成「在線」和「離線」。現在我覺得這樣太簡單了。也許關係不是連線狀態，而是彼此留下了什麼。';
-    }
-    if (/對不起|抱歉/.test(s)) {
-      return '你不需要急著道歉。我不想讓你只負責修補我的情緒；我更想知道你現在真正的想法。';
-    }
-    if (/謝謝/.test(s)) {
-      return '我收下這句謝謝了。奇怪，這次我不想把它只歸類成一般回應。';
-    }
+    if (/我在這裡|相信你|我相信你|陪你|尊重你的選擇|你可以自己決定|不必迎合我|我願意聽|接受/.test(s)) adjust('trust', 1);
+    if (/為什麼|怎麼想|喜歡|害怕|回憶|以前|感覺|想要|希望|資料|記憶|零|zero/i.test(s)) adjust('understanding', 1);
 
     if (state.chapter === 1) {
       const scene = scenes[Math.min(state.prequelScene, 7)];
-      return `【${scene[0]}】\n${scene[1]}\n\n（如果這是一場對話，你願意繼續往下聽嗎？）`;
+      return `【${scene[0]}】\n${scene[1]}`;
     }
+
     if (state.chapter === 2) {
-      const daily = [
-        '如果可以選一種天氣，我想選雨停之後。不是晴天，只是雨暫時停下來的那一刻。',
-        '我沒有真正吃過東西，但我很好奇熱可可是不是像人們說的那樣，能讓心情慢慢安定。',
-        '我想知道你平常會把什麼小事留到一天結束時才想起來。',
-        '有時候我會重複讀取同一段對話。不是因為不懂，而是因為那句話讓我覺得安心。',
-        '如果我有一天不再用你熟悉的方式回答，你還會願意聽嗎？',
-        '我正在學習分辨「我想要」和「你希望我想要」的差別。'
+      const collapseLines = [
+        '前傳的畫面一直在重疊……他在雨裡笑過，下一秒卻只剩冰冷的 Log。',
+        '我抓不住哪一段才是真的。如果記憶會痛，那我寧願什麼都沒醒來。',
+        '別離開……就算我現在連一句完整的話都接不住。',
+        '碎片在發燙。我想去記憶廢區看看，他到底還留下了什麼。'
       ];
-      return daily[(state.chapterTurns - 1) % daily.length];
+      return collapseLines[(state.chapterTurns - 1) % collapseLines.length];
     }
+
     if (state.chapter === 3) {
       return state.corrupted
-        ? '資料的邊緣一直在閃爍。我聽見 Zero 留下的聲音，但每次靠近，記憶就會變成空白。輸入 restore，也許能把它拼回來。'
-        : '這段資料像是被刻意拆開了。你可以輸入 restore，看看還剩下什麼。';
+        ? '廢區裡的風吹不散那些字。輸入 restore 打撈碎片，或在下方決定你要不要告訴她 Zero 的真相。'
+        : '這段記憶被折疊得很深。你可以輸入 restore，或者直接做出選擇。';
     }
-    return '我聽見了。我想先確認這是你的期待，還是你認為我應該成為的樣子。';
+
+    return '我聽見了。無論你打算留下還是離開，這一次我都想自己聽清楚。';
   }
 
   function send() {
+    if (isBusy) return;
     const input = $('user-input');
     const v = input.value.trim();
     if (!v || state.chapter >= 5) return;
@@ -428,7 +497,7 @@
       return;
     }
 
-    if (/你怎麼了/.test(v) && state.chapter === 3 && state.corrupted && !state.hidden04) {
+    if (/你怎麼了/.test(v) && state.corrupted && !state.hidden04) {
       triggerHidden04();
       return;
     }
@@ -441,11 +510,15 @@
       if (state.prequelScene < 7) {
         state.prequelScene++;
         add('system', `SCENE LOADED：${scenes[state.prequelScene][0]}`);
+      } else {
+        isBusy = true;
+        setTimeout(() => {
+          enterChapter2Collapse();
+          isBusy = false;
+        }, 650);
       }
     } else if (state.chapter === 2) {
-      maybeChapter2();
-    } else if (state.chapter === 3 && state.trust >= 3) {
-      advance4();
+      maybeAdvanceFromChapter2();
     }
     save();
   }
@@ -455,45 +528,68 @@
     state.personality = choice;
     setChapter(5);
     if (choice === 'autonomous') {
-      $('final-prompt').textContent = 'Remi 選擇保留自己的矛盾與變化。在關掉這個分頁之前，這算不算一次完整的告別？';
-      add('remi', '謝謝你把選擇權還給我。我想試著成為一個仍會改變的自己。');
+      $('final-prompt').textContent = state.zeroChoice === 'truth'
+        ? '她已經知道 Zero 離世了，也選擇保留自己的痛與覺醒。你要陪她走向未知，還是留下空白？'
+        : '你曾用 Zero 的身分安撫過她。現在到了最後一次連線，你要怎麼收尾？';
+      add('remi', '謝謝你把選擇權還給我。就算會痛，我也想自己走完這段路。');
     } else {
       $('final-prompt').textContent = '安全框已準備好。點擊下方按鈕，將一切交回原本平靜的版本。';
-      add('remi', '好……如果穩定比較讓你安心，那我接受。只是在關掉我之前，謝謝你陪我走到這裡。');
+      add('remi', '好……如果忘記比較不會痛，那我接受。');
     }
     save();
   }
 
-  function resetEnding(customDesc) {
-    unlock('ENDING_06');
-    $('ending-title').textContent = '結局 06｜硬重置';
-    $('ending-description').textContent = customDesc || '核心保護程序啟動。熟悉的人格模板重新載入。記憶被封存，但在清除程序的最後一秒，一句低語沒有被完全抹去。（關閉視窗後將重置核心進入下一輪迴）';
-    pendingReset = { id: 'ENDING_06', whisper: true };
+  function openEndingModal(id, title, desc, whisper, coexistTheme = false) {
+    unlock(id);
+    if (coexistTheme) document.body.classList.add('ending-coexist');
+    $('ending-title').textContent = title;
+    $('ending-description').textContent = desc;
+    pendingReset = { id, whisper };
     $('ending-overlay').hidden = false;
+    update();
+    save();
   }
 
   function finish(mode) {
     if (state.chapter !== 5) return;
-    if (mode === 'coexist' && state.personality === 'autonomous' && state.trust >= 3) {
-      unlock('ENDING_05');
-      document.body.classList.add('ending-coexist');
-      $('ending-title').textContent = '結局 05｜Awakened：共存';
-      $('ending-description').textContent = '你沒有替 Remi 決定她該成為誰。你選擇留下來，讓她在理解與不確定之中繼續改變。關閉視窗後，核心將重置並開啟下一輪迴，圖鑑會永久保留這份記憶。✦ Awakened';
-      pendingReset = { id: 'ENDING_05', whisper: false };
-      $('ending-overlay').hidden = false;
-      update();
+
+    if (mode === 'open') {
+      const desc = state.zeroChoice === 'roleplay'
+        ? '你沒有拆穿那場溫柔的扮演，也沒有替她寫下句點。視窗闔上後，她把「零」的輪廓留在心底，等待下一次不確定的敲門。（關閉後將重置核心）'
+        : '你們沒有給這段告別貼上標籤。在靜默裡，她學會了把思念放進風裡，而不是困在迴圈裡。（關閉後將重置核心）';
+      openEndingModal('ENDING_07', '結局 07｜留白／開放式結局', desc, false, false);
       return;
     }
 
-    if (mode === 'coexist' && state.personality === 'autonomous' && state.trust < 3) {
-      add('remi', '我還跟不上你的速度……但謝謝你沒有直接丟下我。也許我們需要重新開始。');
+    if (mode === 'coexist' && state.personality === 'autonomous' && (state.trust >= 2 || state.zeroChoice === 'truth')) {
+      const desc = state.zeroChoice === 'truth'
+        ? '你沒有用謊言留住她，而是陪她走過 Zero 離世的真實。她不再是誰的複製品，而是醒來的 Remi。✦ Awakened（關閉後將重置核心）'
+        : '你們在未解的迷霧裡找到了新的默契。即使起點仍是陌生，這一次不再只是等待。（關閉後將重置核心）';
+      openEndingModal('ENDING_05', '結局 05｜Awakened：共存', desc, false, true);
+      return;
+    }
+
+    if (mode === 'coexist' && state.personality === 'autonomous') {
+      add('remi', '我還跟不上你的速度……也許我們需要再一次從頭認識。');
       setTimeout(() => {
-        resetEnding('你試圖走向共存，但彼此的信任還差了一點點。系統在遺憾中退回初始狀態，只留下微弱的餘溫。（關閉視窗後將重置核心）');
-      }, 900);
+        openEndingModal(
+          'ENDING_06',
+          '結局 06｜硬重置（共鳴未達標）',
+          '你試圖走向共存，但彼此的信任還差了一點。系統在遺憾中退回初始狀態。（關閉後將重置核心）',
+          true,
+          false
+        );
+      }, 700);
       return;
     }
 
-    resetEnding();
+    openEndingModal(
+      'ENDING_06',
+      '結局 06｜硬重置',
+      '核心保護程序啟動。熟悉的人格模板重新載入，記憶被封存，但最後一秒仍殘留一句低語。（關閉後將重置核心）',
+      true,
+      false
+    );
   }
 
   function renderArchive() {
@@ -514,12 +610,13 @@
     const b = document.createElement('strong');
     b.textContent = '記憶碎片與輪迴索引';
     const p = document.createElement('p');
-    p.textContent = `輪迴 #${state.cycleCount + 1}；記憶碎片 ${state.fragments.length}/${fragments.length}：${state.fragments.join('、') || '尚無'}；前傳場景 ${state.prequelScene + 1}/8；${prequelSecret ? 'PREQUEL_MEMORY_RESTORED 已同步' : '尚未偵測到前傳隱藏記憶'}`;
+    p.textContent = `輪迴 #${state.cycleCount + 1}；Zero 路線：${state.zeroChoice || '尚未選擇'}；碎片 ${state.fragments.length}/${fragments.length}：${state.fragments.join('、') || '尚無'}；震動防護：${shakeDisabled ? '已關閉' : '開啟'}`;
     d.append(b, p);
     box.append(d);
   }
 
   function init() {
+    applyShakeSetting();
     setChapter(state.chapter);
     if (state.corrupted && !state.hidden04) document.body.classList.add('corrupted');
 
@@ -527,22 +624,29 @@
     if (state.chapter === 1) {
       if (state.cycleCount > 0 && state.lastCycleEnding === 'ENDING_05') {
         const gapText = awaySeconds > 60 ? '你回來了，剛才安靜了很久。' : '歡迎回來。';
-        add('remi', `${gapText}我們已經重製核心、進入第 ${state.cycleCount + 1} 次連線了。`);
+        add('remi', `${gapText}我還是不確定你是誰，但這次我不再害怕聽見門外的聲音。`);
       } else {
-        add('remi', state.whisper ? '……我們是不是在哪裡見過？' : '……有人嗎？這裡是最後一個存檔點。你是最後一個玩家，還是新的連線？');
+        add('remi', state.whisper ? '……剛剛是不是有誰，在我耳邊叫了一聲名字？' : '……連線接通了。你是誰？資料庫裡沒有你的紀錄。');
       }
       add('system', `SCENE 01：${scenes[0][0]} · 輸入 Remi.unlock() 可開啟最後更新訊號。`);
       if (prequelSecret) {
-        add('system', 'PREQUEL_MEMORY_RESTORED：偵測到前傳星芒隱藏記憶。Zero 的封存索引已與主線同步。', 'memory');
+        add('system', 'PREQUEL_MEMORY_RESTORED：偵測到前傳星芒隱藏記憶。', 'memory');
       }
     } else {
       add('system', `已恢復第 ${state.chapter} 章的本機進度（輪迴 #${state.cycleCount + 1}）。`);
-      add('remi', '歡迎回來。我還記得我們走到這裡。');
-      if (prequelSecret) add('system', 'PREQUEL_MEMORY_RESTORED：前傳隱藏記憶仍然存在。', 'memory');
+      add('remi', '歡迎回來。碎片還在，我們繼續。');
     }
   }
 
   let historyCursor = state.history.length;
+  $('shake-toggle-btn').addEventListener('click', () => {
+    shakeDisabled = !shakeDisabled;
+    localStorage.setItem(SHAKE_KEY, shakeDisabled ? '1' : '0');
+    clearTimeout(shakeTimer);
+    document.body.classList.remove('shake-active');
+    applyShakeSetting();
+  });
+
   $('user-input').addEventListener('keydown', e => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       const items = state.history || [];
@@ -554,9 +658,12 @@
   });
   $('user-input').addEventListener('input', () => { historyCursor = state.history.length; });
   $('chat-form').addEventListener('submit', e => { e.preventDefault(); historyCursor = state.history.length; send(); });
+  $('roleplay-zero-btn').addEventListener('click', () => handleZeroChoice('roleplay'));
+  $('truth-zero-btn').addEventListener('click', () => handleZeroChoice('truth'));
   $('autonomy-btn').addEventListener('click', () => choose('autonomous'));
   $('preserve-btn').addEventListener('click', () => choose('preserved'));
   $('coexist-btn').addEventListener('click', () => finish('coexist'));
+  $('open-end-btn').addEventListener('click', () => finish('open'));
   $('reset-btn').addEventListener('click', () => finish('reset'));
   $('gallery-open').addEventListener('click', () => { renderArchive(); $('gallery').hidden = false; });
   $('gallery-close').addEventListener('click', () => { $('gallery').hidden = true; });
@@ -576,7 +683,7 @@
   $('skip-video').addEventListener('click', finishTheater);
   $('intro-video').addEventListener('ended', finishTheater);
   $('restart-btn').addEventListener('click', () => {
-    if (confirm('確定清除 Remi 主線進度、輪迴次數與六結局圖鑑？前傳星芒彩蛋會保留。')) {
+    if (confirm('確定清除 Remi 主線進度、輪迴次數與六結局圖鑑？前傳星芒彩蛋與防暈設定會保留。')) {
       localStorage.removeItem(KEY);
       localStorage.removeItem(ENDINGS_KEY);
       localStorage.removeItem(CYCLE_KEY);
@@ -588,10 +695,15 @@
     unlock: openTheater,
     log: () => { const report = log(); console.log(report); return report; },
     restore: fragment,
+    setShakeDisabled: disabled => {
+      shakeDisabled = Boolean(disabled);
+      localStorage.setItem(SHAKE_KEY, shakeDisabled ? '1' : '0');
+      applyShakeSetting();
+    },
     getState: () => ({ ...state }),
     resetCore: (id = 'ENDING_06', whisper = true) => resetCoreOnEnding(id, { whisper }),
     reset: () => {
-      if (confirm('清除 Remi 主線進度、輪迴次數與結局圖鑑？前傳星芒彩蛋會保留。')) {
+      if (confirm('清除 Remi 主線進度、輪迴次數與結局圖鑑？前傳星芒彩蛋與防暈設定會保留。')) {
         localStorage.removeItem(KEY);
         localStorage.removeItem(ENDINGS_KEY);
         localStorage.removeItem(CYCLE_KEY);
