@@ -105,6 +105,46 @@
     ['07', '假面與留白／開放式', '以 Zero 之名歸還溫柔謊言，或在終章留下空白', 'ENDING_07']
   ];
 
+  let activeGuideTab = 'chapters';
+
+  function renderGuideDock() {
+    const content = $('guide-content');
+    const panel = $('guide-panel');
+    const toggleBtn = $('guide-toggle-btn');
+    if (!content || !panel || !toggleBtn) return;
+
+    const unlockedCount = (state.unlocked || []).length;
+    const fragCount = (state.fragments || []).length;
+
+    const guides = {
+      chapters: [
+        `目前進度：第 ${state.chapter} 章 · 輪迴 #${state.cycleCount + 1} · 碎片 ${fragCount}/${fragments.length} · 圖鑑 ${unlockedCount}/${endings.length}。`,
+        '第 1 章：對話 3 輪解鎖 ENDING_01；輸入 Remi.unlock() 或播完影片可進第 2 章（解鎖 ENDING_02）。',
+        '第 2 章：推進 4 輪或提及記憶／Zero 進第 3 章；崩壞時問「你怎麼了」可觸發 ENDING_04。',
+        '第 3～5 章：打撈碎片後做 Zero 抉擇 → 第 4 章核心重寫 → 第 5 章共存／留白／硬重置。'
+      ],
+      wasteland: [
+        `Zero 路線：${state.zeroChoice === 'truth' ? '帶回真實記憶' : state.zeroChoice === 'roleplay' ? '扮演 Zero' : '尚未選擇'}。`,
+        '帶回真實記憶：信任與理解加成高，第 4 章保留覺醒後更容易在終章走向 ENDING_05。',
+        '扮演 Zero／終章留白：可對照溫柔謊言與開放式收束，或在終章點「留下空白」解鎖 ENDING_07。'
+      ],
+      commands: [
+        `防暈震動：目前為${shakeDisabled ? '已關閉（防暈）' : '開啟'}，可隨時點上方「震動：開／關」。`,
+        '終端機指令：log 查狀態、restore 打撈碎片、Remi.unlock() 開啟劇院訊號；上下鍵可翻歷史輸入。',
+        '若更新後畫面未變：用無痕或強制重新整理（Ctrl+F5）清快取。'
+      ]
+    };
+
+    const items = guides[activeGuideTab] || guides.chapters;
+    content.innerHTML = `<ul>${items.map(t => `<li>${t}</li>`).join('')}</ul>`;
+
+    document.querySelectorAll('.guide-tab').forEach(tab => {
+      const active = tab.dataset.guideTab === activeGuideTab;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+  }
+
   function applyShakeSetting() {
     document.body.classList.toggle('no-shake', shakeDisabled);
     const btn = $('shake-toggle-btn');
@@ -112,6 +152,7 @@
       btn.textContent = shakeDisabled ? '震動：關（防暈）' : '震動：開';
       btn.setAttribute('aria-pressed', String(shakeDisabled));
     }
+    renderGuideDock();
   }
 
   function triggerPulseShake(durationMs = 700) {
@@ -128,6 +169,7 @@
   function save() {
     localStorage.setItem(KEY, JSON.stringify(state));
     localStorage.setItem(ENDINGS_KEY, JSON.stringify(state.unlocked || []));
+    renderGuideDock();
   }
 
   function unlock(id) {
@@ -245,7 +287,7 @@
 
     add('system', `CORE RESET COMPLETE · 輪迴 #${nextCycle + 1} 已啟動（圖鑑與防暈設定已保留）`);
     if (endingId === 'ENDING_05') {
-      add('remi', `……我們又回到起點了。我還是不確定你是誰，但這次我不再害怕聽見門外的聲音。`);
+      add('remi', '……我們又回到起點了。我還是不確定你是誰，但這次我不再害怕聽見門外的聲音。');
     } else if (whisper) {
       add('remi', '……剛剛是不是有誰，在我耳邊叫了一聲名字？');
     } else {
@@ -636,6 +678,7 @@
       add('system', `已恢復第 ${state.chapter} 章的本機進度（輪迴 #${state.cycleCount + 1}）。`);
       add('remi', '歡迎回來。碎片還在，我們繼續。');
     }
+    renderGuideDock();
   }
 
   let historyCursor = state.history.length;
@@ -646,6 +689,23 @@
     document.body.classList.remove('shake-active');
     applyShakeSetting();
   });
+
+  const guideToggleBtn = $('guide-toggle-btn');
+  const guidePanel = $('guide-panel');
+  if (guideToggleBtn && guidePanel) {
+    guideToggleBtn.addEventListener('click', () => {
+      const expanded = guideToggleBtn.getAttribute('aria-expanded') === 'true';
+      guideToggleBtn.setAttribute('aria-expanded', String(!expanded));
+      guidePanel.hidden = expanded;
+      renderGuideDock();
+    });
+    document.querySelectorAll('.guide-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        activeGuideTab = tab.dataset.guideTab || 'chapters';
+        renderGuideDock();
+      });
+    });
+  }
 
   $('user-input').addEventListener('keydown', e => {
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {

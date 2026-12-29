@@ -112,6 +112,26 @@
     <p class="hint">終端機指令：<code>log</code> 查看紀錄 · <code>restore</code> 搜尋記憶廢區 · <code>Remi.unlock()</code> 開啟劇院訊號</p>
   </section>
   <p class="footer-note">A STORY ABOUT MEMORY, CONSENT, AND THE RIGHT TO CHANGE.</p>
+
+  <aside class="guide-dock" aria-label="推關攻略">
+    <button
+      type="button"
+      id="guide-toggle-btn"
+      class="guide-toggle-btn"
+      aria-expanded="false"
+      aria-controls="guide-panel"
+    >
+      ▸ 推關攻略（五章路線 / 記憶廢區 / 結局提示）
+    </button>
+    <section id="guide-panel" class="guide-panel" hidden>
+      <div class="guide-tabs" role="tablist">
+        <button type="button" class="guide-tab is-active" role="tab" aria-selected="true" data-guide-tab="chapters">五章路線</button>
+        <button type="button" class="guide-tab" role="tab" aria-selected="false" data-guide-tab="wasteland">記憶廢區</button>
+        <button type="button" class="guide-tab" role="tab" aria-selected="false" data-guide-tab="commands">指令與防暈</button>
+      </div>
+      <div id="guide-content" class="guide-content"></div>
+    </section>
+  </aside>
 </main>
 
 <section id="gallery" class="overlay" hidden>
@@ -149,5 +169,50 @@
 </section>
 
 <script src="script.js"></script>
+<script>
+(() => {
+  const toggleBtn = document.getElementById("guide-toggle-btn");
+  const panel = document.getElementById("guide-panel");
+  const content = document.getElementById("guide-content");
+  const tabs = Array.from(document.querySelectorAll(".guide-tab"));
+  if (!toggleBtn || !panel || !content) return;
+
+  const guides = {
+    chapters: [
+      "第 1～2 章：先完成對話互動累積信任值（SYNC）與理解度（UNDERSTANDING），再推進。",
+      "第 3 章：進入記憶廢區後，先跑一次「帶回真實記憶」或「扮演 Zero」觀察分歧。",
+      "第 4 章：核心重寫決定是否交還選擇權（保留覺醒／維持預設）。",
+      "第 5 章：依前段路線搭配最終選項解鎖結局，可回「結局圖鑑」核對收集進度。"
+    ],
+    wasteland: [
+      "扮演 Zero 回去見 Remi：偏向安撫與舊日承諾，適合對照殘酷告別的差異。",
+      "帶回真實記憶：保留完整脈絡，更容易觸發後續覺醒與深層結局路線。"
+    ],
+    commands: [
+      "終端機輸入 log / restore 可檢視紀錄與廢區線索；Remi.unlock() 可叫出劇院訊號。",
+      "手機或易暈體質可先切右上角「震動：關」；若改完未生效，請用無痕或強制重整。"
+    ]
+  };
+
+  const renderTab = (key) => {
+    const items = guides[key] || guides.chapters;
+    content.innerHTML = `<ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul>`;
+    tabs.forEach((btn) => {
+      const active = btn.dataset.guideTab === key;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+  };
+
+  toggleBtn.addEventListener("click", () => {
+    const expanded = toggleBtn.getAttribute("aria-expanded") === "true";
+    toggleBtn.setAttribute("aria-expanded", String(!expanded));
+    panel.hidden = expanded;
+  });
+
+  tabs.forEach((btn) => btn.addEventListener("click", () => renderTab(btn.dataset.guideTab)));
+  renderTab("chapters");
+})();
+</script>
 </body>
 </html>
